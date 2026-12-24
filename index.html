@@ -59,12 +59,6 @@
                               radial-gradient(rgba(134, 150, 160, 0.04) 1px, transparent 0);
             background-size: 28px 28px;
             background-position: 0 0, 14px 14px;
-            background-repeat: repeat;
-        }
-        .chat-bg.has-wallpaper {
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
         }
 
         .glass {
@@ -191,19 +185,6 @@
                 </div>
 
                 <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-                    <!-- Custom Wallpaper Button -->
-                    <input type="file" id="wallpaper-input" accept="image/*" class="hidden">
-                    <button id="wallpaper-btn" title="ব্যাকগ্রাউন্ড ওয়ালপেপার পরিবর্তন করুন"
-                        class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:bg-white/10 text-wa-muted hover:text-wa-accent flex items-center justify-center transition">
-                        <i class="fa-solid fa-panorama text-sm sm:text-base"></i>
-                    </button>
-
-                    <!-- Clear Chat History Button -->
-                    <button id="clear-chat-btn" title="পুরনো চ্যাট মুছুন"
-                        class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:bg-red-500/15 text-wa-muted hover:text-red-400 flex items-center justify-center transition">
-                        <i class="fa-regular fa-trash-can text-sm sm:text-base"></i>
-                    </button>
-
                     <button id="sound-toggle-btn" title="নোটিফিকেশন সাউন্ড চালু/বন্ধ"
                         class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:bg-white/10 text-wa-muted hover:text-white flex items-center justify-center transition">
                         <i id="sound-icon" class="fa-solid fa-bell text-sm sm:text-base"></i>
@@ -412,9 +393,6 @@
 
         const soundToggleBtn = document.getElementById('sound-toggle-btn');
         const soundIcon = document.getElementById('sound-icon');
-        const wallpaperBtn = document.getElementById('wallpaper-btn');
-        const wallpaperInput = document.getElementById('wallpaper-input');
-        const clearChatBtn = document.getElementById('clear-chat-btn');
         const audioCallBtn = document.getElementById('audio-call-btn');
         const videoCallBtn = document.getElementById('video-call-btn');
         const leaveRoomBtn = document.getElementById('leave-room-btn');
@@ -451,60 +429,6 @@
         const toastMsg = document.getElementById('toast-msg');
 
         // Utilities
-        function getChatStorageKey() {
-            return `pc_chat_history_${roomId}`;
-        }
-
-        function getWallpaperStorageKey() {
-            return `pc_wallpaper_${roomId}`;
-        }
-
-        function saveMessageToHistory(m, isMe) {
-            try {
-                const key = getChatStorageKey();
-                const history = JSON.parse(localStorage.getItem(key) || '[]');
-                history.push({ ...m, isMe });
-                // Keep last 150 messages so storage stays fast and healthy
-                if (history.length > 150) history.splice(0, history.length - 150);
-                localStorage.setItem(key, JSON.stringify(history));
-            } catch (e) {
-                console.warn('Could not save chat history (storage full):', e);
-            }
-        }
-
-        function loadChatHistory() {
-            const notice = messagesContainer.firstElementChild;
-            messagesContainer.innerHTML = '';
-            if (notice) messagesContainer.appendChild(notice);
-
-            try {
-                const history = JSON.parse(localStorage.getItem(getChatStorageKey()) || '[]');
-                history.forEach(item => {
-                    renderMessage(item, !!item.isMe, false);
-                });
-                if (history.length > 0) {
-                    showToast(`আগের ${history.length}টি মেসেজ ফিরে এসেছে`);
-                }
-            } catch (e) {}
-        }
-
-        function applyWallpaper(dataUrl) {
-            if (dataUrl) {
-                messagesContainer.style.backgroundImage = `linear-gradient(rgba(11, 20, 26, 0.45), rgba(11, 20, 26, 0.45)), url('${dataUrl}')`;
-                messagesContainer.classList.add('has-wallpaper');
-            } else {
-                messagesContainer.style.backgroundImage = '';
-                messagesContainer.classList.remove('has-wallpaper');
-            }
-        }
-
-        function loadWallpaper() {
-            try {
-                const saved = localStorage.getItem(getWallpaperStorageKey());
-                applyWallpaper(saved);
-            } catch (e) {}
-        }
-
         function showToast(msg, duration = 2800) {
             toastMsg.textContent = msg;
             toastEl.classList.remove('hidden');
@@ -589,10 +513,6 @@
             welcomeRoomCode.textContent = roomId;
             joinScreen.classList.add('hidden');
             chatScreen.classList.remove('hidden');
-
-            // Restore saved chat history and custom wallpaper for this Room ID
-            loadChatHistory();
-            loadWallpaper();
 
             connectAsRoomPeer(true);
             showToast(`"${roomId}" রুমে যুক্ত হয়েছেন!`);
@@ -711,7 +631,7 @@
             });
         }
 
-        function renderMessage(m, isMe, shouldSave = true) {
+        function renderMessage(m, isMe) {
             const wrapper = document.createElement('div');
             wrapper.className = `flex w-full ${isMe ? 'justify-end' : 'justify-start'}`;
 
@@ -748,59 +668,95 @@
             wrapper.appendChild(bubble);
             messagesContainer.appendChild(wrapper);
             messagesContainer.scrollTop = messagesContainer.scrollHeight;
-
-            if (shouldSave) {
-                saveMessageToHistory(m, isMe);
-            }
         }
-        // Sound Toggle
-        soundToggleBtn.addEventListener('click', () => {
-            soundEnabled = !soundEnabled;
-            soundIcon.className = soundEnabled ? 'fa-solid fa-bell text-sm sm:text-base' : 'fa-solid fa-bell-slash text-sm sm:text-base text-red-400';
-            showToast(soundEnabled ? 'নোটিফিকেশন সাউন্ড চালু' : 'নোটিফিকেশন সাউন্ড বন্ধ');
+
+        // Send Text Message
+        messageForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (!text) return;
+
+            const payload = {
+                type: 'msg',
+                senderName: userName,
+                text: text,
+                timestamp: Date.now()
+            };
+
+            renderMessage(payload, true);
+            messageInput.value = '';
+
+            if (dataConn && dataConn.open) {
+                dataConn.send(payload);
+                dataConn.send({ type: 'typing', isTyping: false });
+            } else {
+                showToast('সঙ্গী এখনো অনলাইনে যুক্ত হননি');
+            }
         });
 
-        // Custom Background Wallpaper Picker
-        wallpaperBtn.addEventListener('click', () => wallpaperInput.click());
-        wallpaperInput.addEventListener('change', (e) => {
+        // Typing indicator
+        messageInput.addEventListener('input', () => {
+            if (dataConn && dataConn.open) {
+                dataConn.send({ type: 'typing', isTyping: true });
+                clearTimeout(typingTimeout);
+                typingTimeout = setTimeout(() => {
+                    if (dataConn && dataConn.open) dataConn.send({ type: 'typing', isTyping: false });
+                }, 1500);
+            }
+        });
+
+        // Photo Sharing
+        attachBtn.addEventListener('click', () => imageInput.click());
+        imageInput.addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file || !file.type.startsWith('image/')) return;
 
+            uploadBanner.classList.remove('hidden');
             const reader = new FileReader();
             reader.onload = (event) => {
                 const img = new Image();
                 img.onload = () => {
                     const canvas = document.createElement('canvas');
-                    const MAX_DIM = 1280;
+                    const MAX_DIM = 800;
                     let w = img.width, h = img.height;
                     if (w > h && w > MAX_DIM) { h = Math.round(h * MAX_DIM / w); w = MAX_DIM; }
                     else if (h > MAX_DIM) { w = Math.round(w * MAX_DIM / h); h = MAX_DIM; }
-                    canvas.width = w;
-                    canvas.height = h;
+                    canvas.width = w; canvas.height = h;
                     canvas.getContext('2d').drawImage(img, 0, 0, w, h);
 
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-                    applyWallpaper(dataUrl);
-                    try {
-                        localStorage.setItem(getWallpaperStorageKey(), dataUrl);
-                        showToast('ব্যাকগ্রাউন্ড ওয়ালপেপার সেভ হয়েছে!');
-                    } catch (err) {
-                        showToast('ওয়ালপেপার সেট হয়েছে (সাইজ বড় হওয়ায় সেভ করা যায়নি)');
+                    const payload = {
+                        type: 'image',
+                        senderName: userName,
+                        imageData: canvas.toDataURL('image/jpeg', 0.72),
+                        text: '',
+                        timestamp: Date.now()
+                    };
+
+                    renderMessage(payload, true);
+                    if (dataConn && dataConn.open) {
+                        dataConn.send(payload);
+                    } else {
+                        showToast('সঙ্গী এখনো অনলাইনে যুক্ত হননি');
                     }
-                    wallpaperInput.value = '';
+                    uploadBanner.classList.add('hidden');
+                    imageInput.value = '';
                 };
                 img.src = event.target.result;
             };
             reader.readAsDataURL(file);
         });
 
-        // Clear Chat History for this Room
-        clearChatBtn.addEventListener('click', () => {
-            try { localStorage.removeItem(getChatStorageKey()); } catch (e) {}
-            const notice = messagesContainer.firstElementChild;
-            messagesContainer.innerHTML = '';
-            if (notice) messagesContainer.appendChild(notice);
-            showToast('এই রুমের পুরনো চ্যাট মুছে ফেলা হয়েছে');
+        // Copy Room ID
+        copyRoomBtn.addEventListener('click', () => {
+            navigator.clipboard?.writeText(roomId);
+            showToast('Room ID কপি হয়েছে! আপনার সঙ্গীকে পাঠান।');
+        });
+
+        // Sound Toggle
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundIcon.className = soundEnabled ? 'fa-solid fa-bell text-sm sm:text-base' : 'fa-solid fa-bell-slash text-sm sm:text-base text-red-400';
+            showToast(soundEnabled ? 'নোটিফিকেশন সাউন্ড চালু' : 'নোটিফিকেশন সাউন্ড বন্ধ');
         });
 
         // Leave Room
@@ -811,6 +767,45 @@
             if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
             chatScreen.classList.add('hidden');
             joinScreen.classList.remove('hidden');
+            const notice = messagesContainer.firstElementChild;
+            messagesContainer.innerHTML = '';
+            if (notice) messagesContainer.appendChild(notice);
+        });
+
+        // Audio / Video Calling
+        async function startCall(type = 'video') {
+            if (!partnerPeerId || !peer) {
+                showToast('আপনার সঙ্গী এখনো এই রুমে যুক্ত হননি!');
+                return;
+            }
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
+                localVideo.srcObject = localStream;
+                const call = peer.call(partnerPeerId, localStream, { metadata: { type, callerName: userName } });
+                setupActiveCallUI(type, 'কল যাচ্ছে...');
+                bindCallEvents(call);
+            } catch (err) {
+                showToast('ক্যামেরা বা মাইক্রোফোনের অনুমতি দিন');
+            }
+        }
+
+        audioCallBtn.addEventListener('click', () => startCall('audio'));
+        videoCallBtn.addEventListener('click', () => startCall('video'));
+
+        acceptCallBtn.addEventListener('click', async () => {
+            if (!incomingCallObj) return;
+            incomingCallModal.classList.add('hidden');
+            const type = incomingCallObj.metadata?.type || 'video';
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
+                localVideo.srcObject = localStream;
+                incomingCallObj.answer(localStream);
+                setupActiveCallUI(type, 'সংযুক্ত');
+                bindCallEvents(incomingCallObj);
+                incomingCallObj = null;
+            } catch (err) {
+                showToast('ক্যামেরা/মাইক্রোফোন অ্যাক্সেস পাওয়া যায়নি');
+            }
         });
 
         rejectCallBtn.addEventListener('click', () => {
