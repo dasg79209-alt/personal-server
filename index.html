@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Personal Connect - ব্যক্তিগত লাইভ চ্যাট ও কল</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & Noto Sans Bengali -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- PeerJS for WebRTC Video & Audio Calling -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+    <!-- Tailwind Custom Configuration -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans Bengali"', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        wa: {
+                            bg: '#0b141a',
+                            panel: '#111b21',
+                            header: '#202c33',
+                            input: '#2a3942',
+                            outgoing: '#005c4b',
+                            incoming: '#202c33',
+                            accent: '#00a884',
+                            accentHover: '#029070',
+                            text: '#e9edef',
+                            muted: '#8696a0',
+                            border: 'rgba(134, 150, 160, 0.15)'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(134, 150, 160, 0.3);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(134, 150, 160, 0.5);
+        }
+
+        /* Subtle WhatsApp-like chat background pattern */
+        .chat-bg {
+            background-color: #0b141a;
+            background-image: radial-gradient(rgba(0, 168, 132, 0.06) 1px, transparent 0),
+                              radial-gradient(rgba(134, 150, 160, 0.04) 1px, transparent 0);
+            background-size: 28px 28px;
+            background-position: 0 0, 14px 14px;
+        }
+
+        /* Glassmorphism Effect */
+        .glass {
+            background: rgba(32, 44, 51, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        /* Message Bubble Tails */
+        .msg-out {
+            border-top-right-radius: 2px;
+        }
+        .msg-in {
+            border-top-left-radius: 2px;
+        }
+
+        /* Pulse Animation for Ringing / Online */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.85); opacity: 0.9; }
+            50% { transform: scale(1.15); opacity: 0.4; }
+            100% { transform: scale(0.85); opacity: 0.9; }
+        }
+        .ring-pulse {
+            animation: pulse-ring 1.6s infinite ease-in-out;
+        }
+
+        /* Typing indicator dots */
+        @keyframes typing-bounce {
+            0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+            30% { transform: translateY(-4px); opacity: 1; }
+        }
+        .dot-1 { animation: typing-bounce 1.2s infinite 0s; }
+        .dot-2 { animation: typing-bounce 1.2s infinite 0.2s; }
+        .dot-3 { animation: typing-bounce 1.2s infinite 0.4s; }
+
+        /* Video mirror for local camera */
+        .mirror-video {
+            transform: scaleX(-1);
+        }
+
+        /* Full dynamic viewport height for mobile */
+        .h-dvh {
+            height: 100vh;
+            height: 100dvh;
+        }
+        /* Smooth safe-area padding for mobile devices with notches/home bars */
+        .safe-bottom {
+            padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+        }
+        .safe-top {
+            padding-top: max(0.625rem, env(safe-area-inset-top));
+        }
+    </style>
+</head>
+<body class="bg-wa-bg text-wa-text font-sans antialiased overflow-hidden selection:bg-wa-accent selection:text-white">
+
+    <!-- Main App Wrapper -->
+    <div id="app" class="h-dvh w-full flex flex-col items-center justify-center relative">
+
+        <!-- ================= 1. LOGIN / JOIN SCREEN ================= -->
+        <div id="join-screen" class="w-full h-full flex items-center justify-center p-4 bg-gradient-to-br from-[#0b141a] via-[#111b21] to-[#082622]">
+            <div class="w-full max-w-md glass border border-wa-border rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+                <!-- Decorative glow -->
+                <div class="absolute -top-16 -right-16 w-40 h-40 bg-wa-accent/20 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="absolute -bottom-16 -left-16 w-40 h-40 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="relative z-10 text-center mb-6">
+                    <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-wa-accent to-emerald-400 flex items-center justify-center shadow-lg shadow-wa-accent/30">
+                        <i class="fa-solid fa-comments text-white text-2xl"></i>
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Personal Connect</h1>
+                    <p class="text-sm text-wa-muted mt-1.5">সুরক্ষিত ও ব্যক্তিগত লাইভ চ্যাট, অডিও ও ভিডিও কল</p>
+                </div>
+
+                <form id="join-form" class="space-y-4 relative z-10">
+                    <!-- User Name -->
+                    <div>
+                        <label for="user-name" class="block text-xs font-medium text-wa-muted mb-1.5 ml-1">আপনার নাম (Your Name)</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-wa-muted">
+                                <i class="fa-solid fa-user text-sm"></i>
+                            </span>
+                            <input type="text" id="user-name" required maxlength="25" placeholder=""
+                                class="w-full bg-wa-input/90 border border-wa-border focus:border-wa-accent focus:ring-2 focus:ring-wa-accent/30 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder-wa-muted/70 outline-none transition">
+                        </div>
+                    </div>
+
+                    <!-- Shared Room ID -->
+                    <div>
+                        <label for="room-id" class="block text-xs font-medium text-wa-muted mb-1.5 ml-1">রুম কোড / সিক্রেট আইডি (Room ID)</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-wa-muted">
+                                <i class="fa-solid fa-key text-sm"></i>
+                            </span>
+                            <input type="text" id="room-id" required maxlength="20" placeholder=""
+                                class="w-full bg-wa-input/90 border border-wa-border focus:border-wa-accent focus:ring-2 focus:ring-wa-accent/30 rounded-xl py-3 pl-10 pr-12 text-sm text-white placeholder-wa-muted/70 outline-none transition font-mono">
+                            <button type="button" id="gen-room-btn" title="নতুন রুম কোড তৈরি করুন"
+                                class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-wa-accent hover:text-emerald-300 transition">
+                                <i class="fa-solid fa-shuffle text-sm"></i>
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-wa-muted mt-1.5 ml-1">দুজন একই Room ID দিয়ে প্রবেশ করলেই সরাসরি যুক্ত হতে পারবেন।</p>
+                    </div>
+
+                    <!-- Join Button -->
+                    <button type="submit" id="join-btn"
+                        class="w-full bg-wa-accent hover:bg-wa-accentHover active:scale-[0.98] text-white font-semibold py-3.5 rounded-xl shadow-lg shadow-wa-accent/25 transition flex items-center justify-center gap-2 mt-2">
+                        <span>যুক্ত হোন (Connect Now)</span>
+                        <i class="fa-solid fa-arrow-right text-sm"></i>
+                    </button>
+                </form>
+
+                <!-- Auth/System Status -->
+                <div id="auth-status-bar" class="mt-5 pt-4 border-t border-wa-border flex items-center justify-center gap-2 text-xs text-wa-muted">
+                    <span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" id="auth-dot"></span>
+                    <span id="auth-text">সার্ভারের সাথে সংযোগ হচ্ছে...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= 2. MAIN CHAT SCREEN ================= -->
+        <div id="chat-screen" class="hidden w-full h-full lg:w-[92vw] xl:w-[85vw] max-w-6xl lg:h-[92vh] lg:rounded-2xl lg:border lg:border-wa-border shadow-2xl flex flex-col overflow-hidden bg-wa-panel relative">
+
+            <!-- Header -->
+            <header class="bg-wa-header px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 safe-top flex items-center justify-between border-b border-wa-border z-20 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <!-- Avatar -->
+                    <div class="relative shrink-0">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-wa-accent to-teal-400 flex items-center justify-center text-white font-bold text-base shadow">
+                            <span id="partner-avatar-letter">P</span>
+                        </div>
+                        <span id="status-dot" class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-amber-400 border-2 border-wa-header"></span>
+                    </div>
+
+                    <!-- Room / Partner Info -->
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h2 id="header-title" class="text-sm sm:text-base font-semibold text-white truncate">রুম: <span id="display-room-id" class="font-mono text-wa-accent">...</span></h2>
+                            <button id="copy-room-btn" title="Room ID কপি করুন" class="text-wa-muted hover:text-wa-accent transition text-xs p-1">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[11px] sm:text-xs">
+                            <span id="connection-badge" class="text-amber-400 font-medium">অপেক্ষা করা হচ্ছে...</span>
+                            <span id="typing-indicator" class="hidden text-wa-accent italic flex items-center gap-1">
+                                • লিখছেন
+                                <span class="inline-flex gap-0.5">
+                                    <span class="w-1 h-1 bg-wa-accent rounded-full dot-1"></span>
+                                    <span class="w-1 h-1 bg-wa-accent rounded-full dot-2"></span>
+                                    <span class="w-1 h-1 bg-wa-accent rounded-full dot-3"></span>
+                                </span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons (Audio Call, Video Call, Sound, Leave) -->
+                <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                    <!-- Sound Toggle -->
+                    <button id="sound-toggle-btn" title="নোটিফিকেশন সাউন্ড চালু/বন্ধ"
+                        class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:bg-white/10 text-wa-muted hover:text-white flex items-center justify-center transition">
+                        <i id="sound-icon" class="fa-solid fa-bell text-sm sm:text-base"></i>
+                    </button>
+
+                    <!-- Audio Call -->
+                    <button id="audio-call-btn" title="অডিও কল করুন (Audio Call)"
+                        class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-wa-accent/15 hover:bg-wa-accent text-wa-accent hover:text-white flex items-center justify-center transition active:scale-95">
+                        <i class="fa-solid fa-phone text-sm sm:text-base"></i>
+                    </button>
+
+                    <!-- Video Call -->
+                    <button id="video-call-btn" title="ভিডিও কল করুন (Video Call)"
+                        class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-wa-accent/15 hover:bg-wa-accent text-wa-accent hover:text-white flex items-center justify-center transition active:scale-95">
+                        <i class="fa-solid fa-video text-sm sm:text-base"></i>
+                    </button>
+
+                    <!-- Leave Room -->
+                    <button id="leave-room-btn" title="রুম থেকে বের হন"
+                        class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:bg-red-500/20 text-wa-muted hover:text-red-400 flex items-center justify-center transition ml-0.5">
+                        <i class="fa-solid fa-right-from-bracket text-sm sm:text-base"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Messages Container -->
+            <main id="messages-container" class="flex-1 overflow-y-auto chat-bg p-3 sm:p-5 lg:p-6 space-y-2.5 sm:space-y-3 flex flex-col">
+                <!-- Welcome Notice -->
+                <div class="mx-auto my-2 bg-[#182229]/90 border border-wa-border text-wa-muted text-[11px] sm:text-xs px-4 py-2 rounded-xl text-center max-w-md shadow">
+                    <i class="fa-solid fa-lock text-wa-accent mr-1"></i>
+                    আপনার কথোপকথন ব্যক্তিগত রুম <span id="welcome-room-code" class="font-mono text-white font-semibold"></span>-এ সুরক্ষিত। ছবি পাঠাতে বা কল করতে উপরের/নিচের বাটন ব্যবহার করুন।
+                </div>
+                <!-- Dynamic messages render here -->
+            </main>
+
+            <!-- Upload Progress Banner (Hidden by default) -->
+            <div id="upload-banner" class="hidden bg-wa-header/95 border-t border-wa-border px-4 py-2 flex items-center justify-between text-xs text-wa-accent">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-circle-notch fa-spin"></i>
+                    <span>ছবি প্রস্তুত ও পাঠানো হচ্ছে...</span>
+                </div>
+            </div>
+
+            <!-- Message Input Area -->
+            <footer class="bg-wa-header px-2.5 sm:px-4 lg:px-6 py-2.5 safe-bottom border-t border-wa-border shrink-0">
+                <form id="message-form" class="flex items-end gap-2 sm:gap-3">
+                    <!-- Hidden File Input for Images -->
+                    <input type="file" id="image-input" accept="image/*" class="hidden">
+
+                    <!-- Photo Upload Button -->
+                    <button type="button" id="attach-btn" title="ছবি পাঠান (Send Photo)"
+                        class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-wa-input hover:bg-white/15 text-wa-muted hover:text-wa-accent flex items-center justify-center transition shrink-0 active:scale-95">
+                        <i class="fa-solid fa-image text-lg"></i>
+                    </button>
+
+                    <!-- Text Input -->
+                    <div class="flex-1 bg-wa-input rounded-2xl flex items-center px-4 py-2.5 sm:py-3 border border-transparent focus-within:border-wa-accent/50 transition">
+                        <input type="text" id="message-input" autocomplete="off" placeholder="মেসেজ লিখুন..."
+                            class="w-full bg-transparent text-sm sm:text-base text-white placeholder-wa-muted outline-none">
+                    </div>
+
+                    <!-- Send Button -->
+                    <button type="submit" id="send-btn" title="পাঠান"
+                        class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-wa-accent hover:bg-wa-accentHover text-white flex items-center justify-center shadow-lg shadow-wa-accent/20 transition shrink-0 active:scale-95">
+                        <i class="fa-solid fa-paper-plane text-base"></i>
+                    </button>
+                </form>
+            </footer>
+        </div>
+
+        <!-- ================= 3. INCOMING CALL MODAL ================= -->
+        <div id="incoming-call-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+            <div class="glass border border-wa-border rounded-3xl p-6 sm:p-8 w-full max-w-xs text-center shadow-2xl">
+                <div class="relative w-24 h-24 mx-auto mb-4">
+                    <div class="absolute inset-0 rounded-full bg-wa-accent/30 ring-pulse"></div>
+                    <div class="relative w-24 h-24 rounded-full bg-gradient-to-tr from-wa-accent to-emerald-400 flex items-center justify-center text-white text-3xl shadow-lg">
+                        <i id="incoming-call-icon" class="fa-solid fa-video"></i>
+                    </div>
+                </div>
+                <h3 id="caller-name-display" class="text-xl font-bold text-white mb-1">ইনকামিং কল</h3>
+                <p id="incoming-call-type" class="text-sm text-wa-accent mb-6 font-medium">ভিডিও কল আসছে...</p>
+
+                <div class="flex items-center justify-center gap-6">
+                    <!-- Reject -->
+                    <button id="reject-call-btn"
+                        class="flex flex-col items-center gap-1.5 group">
+                        <div class="w-14 h-14 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center text-xl shadow-lg shadow-red-500/30 transition group-active:scale-90">
+                            <i class="fa-solid fa-phone-slash"></i>
+                        </div>
+                        <span class="text-xs text-wa-muted group-hover:text-white">কেটে দিন</span>
+                    </button>
+
+                    <!-- Accept -->
+                    <button id="accept-call-btn"
+                        class="flex flex-col items-center gap-1.5 group">
+                        <div class="w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center text-xl shadow-lg shadow-emerald-500/30 transition group-active:scale-90">
+                            <i class="fa-solid fa-phone"></i>
+                        </div>
+                        <span class="text-xs text-wa-muted group-hover:text-white">রিসিভ করুন</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= 4. ACTIVE VIDEO / AUDIO CALL OVERLAY ================= -->
+        <div id="call-overlay" class="hidden fixed inset-0 z-40 bg-[#0b141a] flex flex-col items-center justify-between transition-all duration-300">
+            
+            <!-- Remote Video (Fullscreen background) -->
+            <video id="remote-video" autoplay playsinline class="absolute inset-0 w-full h-full object-cover bg-[#0b141a]"></video>
+            
+            <!-- Audio-Only Visual Placeholder (Shown during audio calls or if remote video is off) -->
+            <div id="audio-call-ui" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-[#0b2a26] via-[#0b141a] to-[#0b141a] z-10">
+                <div class="relative w-32 h-32 mb-5">
+                    <div class="absolute inset-0 rounded-full bg-wa-accent/25 ring-pulse"></div>
+                    <div class="relative w-32 h-32 rounded-full bg-gradient-to-tr from-wa-accent to-teal-500 flex items-center justify-center text-white text-5xl font-bold shadow-2xl">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+                </div>
+                <h2 id="call-partner-name" class="text-2xl font-bold text-white">সংযুক্ত হচ্ছে...</h2>
+                <p id="call-status-label" class="text-sm text-wa-accent mt-2 font-mono">00:00</p>
+            </div>
+
+            <!-- Top Call Info Bar -->
+            <div class="relative z-20 w-full p-4 safe-top flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent">
+                <div class="flex items-center gap-3">
+                    <div class="px-3 py-1.5 rounded-full glass border border-white/10 text-xs sm:text-sm text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span id="call-top-status">সংযুক্ত</span>
+                        <span id="call-timer" class="font-mono text-wa-accent ml-1">00:00</span>
+                    </div>
+                </div>
+                <!-- Minimize Button -->
+                <button id="minimize-call-btn" title="মিনিমাইজ করে চ্যাটে ফিরুন"
+                    class="w-10 h-10 sm:w-11 sm:h-11 rounded-full glass border border-white/15 text-white hover:bg-white/20 flex items-center justify-center transition">
+                    <i class="fa-solid fa-compress"></i>
+                </button>
+            </div>
+
+            <!-- Local Video (Picture-in-Picture Floating) -->
+            <div id="local-video-wrap" class="absolute bottom-28 sm:bottom-32 right-4 sm:right-6 z-30 w-24 h-36 sm:w-36 sm:h-48 lg:w-52 lg:h-36 rounded-2xl overflow-hidden border-2 border-wa-accent/60 shadow-2xl bg-black transition-all">
+                <video id="local-video" autoplay muted playsinline class="w-full h-full object-cover mirror-video"></video>
+            </div>
+
+            <!-- Bottom Call Controls -->
+            <div class="relative z-20 w-full pb-8 pt-6 px-4 safe-bottom bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center justify-center gap-4 sm:gap-6">
+                <!-- Mute Mic -->
+                <button id="toggle-mic-btn" title="মাইক মিউট/আনমিউট"
+                    class="w-14 h-14 rounded-full glass border border-white/20 text-white hover:bg-white/20 flex items-center justify-center text-xl transition active:scale-90">
+                    <i id="mic-icon" class="fa-solid fa-microphone"></i>
+                </button>
+
+                <!-- Toggle Camera -->
+                <button id="toggle-cam-btn" title="ক্যামেরা চালু/বন্ধ"
+                    class="w-14 h-14 rounded-full glass border border-white/20 text-white hover:bg-white/20 flex items-center justify-center text-xl transition active:scale-90">
+                    <i id="cam-icon" class="fa-solid fa-video"></i>
+                </button>
+
+                <!-- End Call -->
+                <button id="end-call-btn" title="কল কেটে দিন"
+                    class="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center text-2xl shadow-lg shadow-red-500/40 transition active:scale-90">
+                    <i class="fa-solid fa-phone-slash"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Floating Minimized Call Pill (When call is minimized while chatting) -->
+        <button id="minimized-call-pill" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-full shadow-xl border border-white/20 flex items-center gap-2.5 text-xs sm:text-sm font-medium transition">
+            <span class="w-2.5 h-2.5 rounded-full bg-white animate-pulse"></span>
+            <span>কল চলছে — ফিরে যেতে ট্যাপ করুন</span>
+            <span id="mini-call-timer" class="font-mono bg-black/25 px-2 py-0.5 rounded-full">00:00</span>
+        </button>
+
+        <!-- ================= 5. IMAGE LIGHTBOX PREVIEW ================= -->
+        <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-black/92 backdrop-blur-sm flex items-center justify-center p-4">
+            <button id="close-lightbox-btn" class="absolute top-5 right-5 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xl transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <img id="lightbox-img" src="" alt="Preview" class="max-w-full max-h-[88vh] rounded-xl shadow-2xl object-contain">
+        </div>
+
+        <!-- ================= 6. TOAST NOTIFICATION ================= -->
+        <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 glass border border-wa-accent/40 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-2xl flex items-center gap-2 pointer-events-none">
+            <i class="fa-solid fa-circle-info text-wa-accent"></i>
+            <span id="toast-msg"></span>
+        </div>
+
+    </div>
+
+    <!-- ================= APPLICATION LOGIC (Firebase + PeerJS) ================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, doc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ---- Global App State ----
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(__firebase_config);
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+        let userName = '';
+        let roomId = '';
+        let myPeerId = '';
+        let partnerPeerId = null;
+        let partnerName = 'সঙ্গী';
+        // Unique ID per browser tab/session so testing in 2 tabs of the same browser shows messages on both sides
+        const mySessionId = 'sess_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now();
+
+        // Unsubscribe listeners
+        let unsubMessages = null;
+        let unsubPresence = null;
+
+        // PeerJS & WebRTC State
+        let peer = null;
+        let localStream = null;
+        let activeCall = null;
+        let incomingCallObj = null;
+        let isMicMuted = false;
+        let isCamOff = false;
+        let callTimerInterval = null;
+        let callSeconds = 0;
+
+        // Sound & Typing State
+        let soundEnabled = true;
+        let typingTimeout = null;
+        let isInitialLoad = true;
+        const renderedMessageIds = new Set();
+
+        // ---- DOM Elements ----
+        const joinScreen = document.getElementById('join-screen');
+        const chatScreen = document.getElementById('chat-screen');
+        const joinForm = document.getElementById('join-form');
+        const userNameInput = document.getElementById('user-name');
+        const roomIdInput = document.getElementById('room-id');
+        const genRoomBtn = document.getElementById('gen-room-btn');
+        const authDot = document.getElementById('auth-dot');
+        const authText = document.getElementById('auth-text');
+
+        const displayRoomId = document.getElementById('display-room-id');
+        const welcomeRoomCode = document.getElementById('welcome-room-code');
+        const copyRoomBtn = document.getElementById('copy-room-btn');
+        const partnerAvatarLetter = document.getElementById('partner-avatar-letter');
+        const statusDot = document.getElementById('status-dot');
+        const connectionBadge = document.getElementById('connection-badge');
+        const typingIndicator = document.getElementById('typing-indicator');
+
+        const messagesContainer = document.getElementById('messages-container');
+        const messageForm = document.getElementById('message-form');
+        const messageInput = document.getElementById('message-input');
+        const attachBtn = document.getElementById('attach-btn');
+        const imageInput = document.getElementById('image-input');
+        const uploadBanner = document.getElementById('upload-banner');
+
+        const soundToggleBtn = document.getElementById('sound-toggle-btn');
+        const soundIcon = document.getElementById('sound-icon');
+        const audioCallBtn = document.getElementById('audio-call-btn');
+        const videoCallBtn = document.getElementById('video-call-btn');
+        const leaveRoomBtn = document.getElementById('leave-room-btn');
+
+        // Call Elements
+        const incomingCallModal = document.getElementById('incoming-call-modal');
+        const incomingCallIcon = document.getElementById('incoming-call-icon');
+        const callerNameDisplay = document.getElementById('caller-name-display');
+        const incomingCallType = document.getElementById('incoming-call-type');
+        const acceptCallBtn = document.getElementById('accept-call-btn');
+        const rejectCallBtn = document.getElementById('reject-call-btn');
+
+        const callOverlay = document.getElementById('call-overlay');
+        const remoteVideo = document.getElementById('remote-video');
+        const localVideo = document.getElementById('local-video');
+        const localVideoWrap = document.getElementById('local-video-wrap');
+        const audioCallUI = document.getElementById('audio-call-ui');
+        const callPartnerName = document.getElementById('call-partner-name');
+        const callTopStatus = document.getElementById('call-top-status');
+        const callTimer = document.getElementById('call-timer');
+        const miniCallTimer = document.getElementById('mini-call-timer');
+        const callStatusLabel = document.getElementById('call-status-label');
+        const minimizeCallBtn = document.getElementById('minimize-call-btn');
+        const minimizedCallPill = document.getElementById('minimized-call-pill');
+        const toggleMicBtn = document.getElementById('toggle-mic-btn');
+        const micIcon = document.getElementById('mic-icon');
+        const toggleCamBtn = document.getElementById('toggle-cam-btn');
+        const camIcon = document.getElementById('cam-icon');
+        const endCallBtn = document.getElementById('end-call-btn');
+
+        // Lightbox & Toast
+        const lightboxModal = document.getElementById('lightbox-modal');
+        const lightboxImg = document.getElementById('lightbox-img');
+        const closeLightboxBtn = document.getElementById('close-lightbox-btn');
+        const toastEl = document.getElementById('toast');
+        const toastMsg = document.getElementById('toast-msg');
+
+        // ---- Utility Functions ----
+        function showToast(msg, duration = 2800) {
+            toastMsg.textContent = msg;
+            toastEl.classList.remove('hidden');
+            clearTimeout(showToast._t);
+            showToast._t = setTimeout(() => {
+                toastEl.classList.add('hidden');
+            }, duration);
+        }
+
+        function playSound(type = 'msg') {
+            if (!soundEnabled) return;
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === 'msg') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(660, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
+                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.22);
+                } else if (type === 'ring') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(520, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.5);
+                }
+            } catch (e) {
+                // Ignore audio context autoplay errors
+            }
+        }
+
+        function formatTime(ts) {
+            const d = new Date(ts || Date.now());
+            return d.toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function formatDuration(sec) {
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // ---- 1. Authentication (RULE 3) ----
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                authDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                authText.textContent = 'সার্ভার প্রস্তুত — আপনি যুক্ত হতে পারেন';
+            } catch (err) {
+                console.error('Auth error:', err);
+                authDot.className = 'w-2 h-2 rounded-full bg-red-500';
+                authText.textContent = 'সংযোগে সমস্যা হয়েছে, পেজ রিলোড করুন';
+            }
+        }
+        initAuth();
+
+        // Generate random room ID
+        genRoomBtn.addEventListener('click', () => {
+            const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            roomIdInput.value = code;
+            showToast('নতুন রুম কোড তৈরি হয়েছে: ' + code);
+        });
+
+        // ---- 2. Join Room ----
+        joinForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentUser) {
+                showToast('অনুগ্রহ করে একটু অপেক্ষা করুন, সংযোগ হচ্ছে...');
+                return;
+            }
+            userName = userNameInput.value.trim();
+            roomId = roomIdInput.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+
+            if (!userName || !roomId) {
+                showToast('নাম এবং সঠিক Room ID দিন');
+                return;
+            }
+
+            displayRoomId.textContent = roomId;
+            welcomeRoomCode.textContent = roomId;
+            joinScreen.classList.add('hidden');
+            chatScreen.classList.remove('hidden');
+
+            initPeerJS();
+            subscribeToMessages();
+            subscribeToPresence();
+            showToast(`"${roomId}" রুমে যুক্ত হয়েছেন!`);
+        });
+
+        // ---- 3. Copy Room ID ----
+        copyRoomBtn.addEventListener('click', () => {
+            const temp = document.createElement('input');
+            temp.value = roomId;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showToast('Room ID কপি হয়েছে! আপনার সঙ্গীকে পাঠান।');
+        });
+
+        // ---- 4. Sound Toggle ----
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundIcon.className = soundEnabled ? 'fa-solid fa-bell text-sm' : 'fa-solid fa-bell-slash text-sm text-red-400';
+            showToast(soundEnabled ? 'নোটিফিকেশন সাউন্ড চালু' : 'নোটিফিকেশন সাউন্ড বন্ধ');
+        });
+
+        // ---- 5. Leave Room ----
+        leaveRoomBtn.addEventListener('click', () => {
+            endCallCleanup();
+            if (unsubMessages) unsubMessages();
+            if (unsubPresence) unsubPresence();
+            if (peer) { peer.destroy(); peer = null; }
+            chatScreen.classList.add('hidden');
+            joinScreen.classList.remove('hidden');
+            renderedMessageIds.clear();
+            isInitialLoad = true;
+            // Clear rendered messages except notice
+            const notice = messagesContainer.firstElementChild;
+            messagesContainer.innerHTML = '';
+            if (notice) messagesContainer.appendChild(notice);
+        });
+
+        // ---- 6. Firestore Presence & Typing Indicator (Strict Path Rule 1 & Rule 2) ----
+        async function updatePresence(isTyping = false) {
+            if (!currentUser || !roomId) return;
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', `pc_presence_${roomId}`, mySessionId);
+                await setDoc(ref, {
+                    uid: currentUser.uid,
+                    sessionId: mySessionId,
+                    name: userName,
+                    peerId: myPeerId || '',
+                    isTyping: isTyping,
+                    lastSeen: Date.now()
+                }, { merge: true });
+            } catch (e) {
+                console.error('Presence update error:', e);
+            }
+        }
+
+        function subscribeToPresence() {
+            if (!currentUser) return;
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', `pc_presence_${roomId}`);
+            unsubPresence = onSnapshot(colRef, (snapshot) => {
+                let foundPartner = null;
+                snapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    const isOther = data.sessionId ? data.sessionId !== mySessionId : data.uid !== currentUser.uid;
+                    if (isOther) {
+                        foundPartner = data;
+                    }
+                });
+
+                if (foundPartner) {
+                    partnerName = foundPartner.name || 'সঙ্গী';
+                    partnerPeerId = foundPartner.peerId || null;
+                    partnerAvatarLetter.textContent = partnerName.charAt(0).toUpperCase();
+                    statusDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-wa-header';
+                    connectionBadge.className = 'text-emerald-400 font-medium';
+                    connectionBadge.textContent = activeCall ? 'কলে আছেন (In Call)' : `${partnerName} • অনলাইন`;
+
+                    if (foundPartner.isTyping) {
+                        typingIndicator.classList.remove('hidden');
+                    } else {
+                        typingIndicator.classList.add('hidden');
+                    }
+                } else {
+                    partnerPeerId = null;
+                    statusDot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-amber-400 border-2 border-wa-header';
+                    connectionBadge.className = 'text-amber-400 font-medium';
+                    connectionBadge.textContent = 'সঙ্গীর জন্য অপেক্ষা...';
+                    typingIndicator.classList.add('hidden');
+                }
+            }, (err) => {
+                console.error('Presence snapshot error:', err);
+            });
+        }
+
+        // ---- 7. Firestore Real-Time Messages (Strict Path Rule 1 & Rule 2) ----
+        function subscribeToMessages() {
+            if (!currentUser) return;
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', `pc_msgs_${roomId}`);
+            unsubMessages = onSnapshot(colRef, (snapshot) => {
+                const msgs = [];
+                snapshot.forEach((docSnap) => {
+                    msgs.push({ id: docSnap.id, ...docSnap.data() });
+                });
+
+                // Sort in JS memory (no orderBy index needed)
+                msgs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+                let hasNewIncoming = false;
+                msgs.forEach((m) => {
+                    if (!renderedMessageIds.has(m.id)) {
+                        renderedMessageIds.add(m.id);
+                        renderMessage(m);
+                        const isMine = m.senderSessionId ? m.senderSessionId === mySessionId : m.senderId === currentUser.uid;
+                        if (!isInitialLoad && !isMine) {
+                            hasNewIncoming = true;
+                        }
+                    }
+                });
+
+                if (hasNewIncoming) {
+                    playSound('msg');
+                }
+                isInitialLoad = false;
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            }, (err) => {
+                console.error('Messages snapshot error:', err);
+                showToast('মেসেজ লোড করতে সমস্যা হয়েছে');
+            });
+        }
+
+        function renderMessage(m) {
+            const isMe = m.senderSessionId ? m.senderSessionId === mySessionId : m.senderId === currentUser.uid;
+            const wrapper = document.createElement('div');
+            wrapper.className = `flex w-full ${isMe ? 'justify-end' : 'justify-start'}`;
+
+            const bubble = document.createElement('div');
+            bubble.className = `max-w-[85%] sm:max-w-[70%] lg:max-w-[60%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 shadow-md ${
+                isMe
+                    ? 'bg-wa-outgoing text-white msg-out'
+                    : 'bg-wa-incoming text-wa-text msg-in border border-wa-border'
+            }`;
+
+            let contentHtml = '';
+            if (!isMe) {
+                contentHtml += `<div class="text-[11px] font-semibold text-wa-accent mb-0.5">${escapeHtml(m.senderName || 'সঙ্গী')}</div>`;
+            }
+
+            if (m.type === 'image' && m.imageData) {
+                contentHtml += `
+                    <img src="${m.imageData}" alt="Shared photo"
+                        class="rounded-xl max-h-72 w-auto object-cover cursor-pointer hover:opacity-95 transition mb-1.5 border border-white/10"
+                        onclick="window.openLightbox(this.src)">
+                `;
+            }
+
+            if (m.text) {
+                contentHtml += `<div class="text-sm sm:text-[15px] leading-relaxed break-words whitespace-pre-wrap">${escapeHtml(m.text)}</div>`;
+            }
+
+            contentHtml += `
+                <div class="flex items-center justify-end gap-1 mt-1 text-[10px] ${isMe ? 'text-emerald-200/75' : 'text-wa-muted'}">
+                    <span>${formatTime(m.timestamp)}</span>
+                    ${isMe ? '<i class="fa-solid fa-check-double text-sky-300"></i>' : ''}
+                </div>
+            `;
+
+            bubble.innerHTML = contentHtml;
+            wrapper.appendChild(bubble);
+            messagesContainer.appendChild(wrapper);
+        }
+
+        // Lightbox helper
+        window.openLightbox = (src) => {
+            lightboxImg.src = src;
+            lightboxModal.classList.remove('hidden');
+        };
+        closeLightboxBtn.addEventListener('click', () => lightboxModal.classList.add('hidden'));
+        lightboxModal.addEventListener('click', (e) => {
+            if (e.target === lightboxModal) lightboxModal.classList.add('hidden');
+        });
+
+        // Typing event
+        messageInput.addEventListener('input', () => {
+            updatePresence(true);
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => updatePresence(false), 1800);
+        });
+
+        // Send Text Message
+        messageForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (!text || !currentUser) return;
+
+            messageInput.value = '';
+            updatePresence(false);
+
+            try {
+                const colRef = collection(db, 'artifacts', appId, 'public', 'data', `pc_msgs_${roomId}`);
+                await addDoc(colRef, {
+                    senderId: currentUser.uid,
+                    senderSessionId: mySessionId,
+                    senderName: userName,
+                    type: 'text',
+                    text: text,
+                    timestamp: Date.now()
+                });
+            } catch (err) {
+                console.error('Send error:', err);
+                showToast('মেসেজ পাঠানো যায়নি');
+            }
+        });
+
+        // ---- 8. Photo Sharing (Client-side resize/compress to fit Firestore cleanly) ----
+        attachBtn.addEventListener('click', () => imageInput.click());
+
+        imageInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('অনুগ্রহ করে শুধুমাত্র ছবি সিলেক্ট করুন');
+                return;
+            }
+
+            uploadBanner.classList.remove('hidden');
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = async () => {
+                    const canvas = document.createElement('canvas');
+                    const MAX_DIM = 900;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > MAX_DIM) {
+                            height = Math.round((height * MAX_DIM) / width);
+                            width = MAX_DIM;
+                        }
+                    } else {
+                        if (height > MAX_DIM) {
+                            width = Math.round((width * MAX_DIM) / height);
+                            height = MAX_DIM;
+                        }
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+                    try {
+                        const colRef = collection(db, 'artifacts', appId, 'public', 'data', `pc_msgs_${roomId}`);
+                        await addDoc(colRef, {
+                            senderId: currentUser.uid,
+                            senderSessionId: mySessionId,
+                            senderName: userName,
+                            type: 'image',
+                            imageData: compressedDataUrl,
+                            text: '',
+                            timestamp: Date.now()
+                        });
+                    } catch (err) {
+                        console.error('Image send error:', err);
+                        showToast('ছবি পাঠানো যায়নি (সাইজ বেশি হতে পারে)');
+                    } finally {
+                        uploadBanner.classList.add('hidden');
+                        imageInput.value = '';
+                    }
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // ---- 9. PeerJS (WebRTC Audio & Video Calling) ----
+        function initPeerJS() {
+            if (peer) peer.destroy();
+            try {
+                peer = new Peer({
+                    debug: 0,
+                    secure: true,
+                    config: {
+                        iceServers: [
+                            { urls: 'stun:stun.l.google.com:19302' },
+                            { urls: 'stun:global.stun.twilio.com:3478' }
+                        ]
+                    }
+                });
+            } catch (e) {
+                console.warn('PeerJS init warning:', e);
+                return;
+            }
+
+            peer.on('open', (id) => {
+                myPeerId = id;
+                updatePresence(false);
+            });
+
+            peer.on('disconnected', () => {
+                // Attempt silent reconnect if signaling socket drops
+                if (peer && !peer.destroyed) {
+                    setTimeout(() => {
+                        try {
+                            if (peer && !peer.destroyed && peer.disconnected) {
+                                peer.reconnect();
+                            }
+                        } catch (e) {
+                            // Ignore reconnect errors
+                        }
+                    }, 3000);
+                }
+            });
+
+            peer.on('call', (call) => {
+                incomingCallObj = call;
+                const callType = call.metadata?.type || 'video';
+                const callerName = call.metadata?.callerName || partnerName;
+
+                callerNameDisplay.textContent = callerName;
+                incomingCallType.textContent = callType === 'video' ? 'ভিডিও কল আসছে...' : 'অডিও কল আসছে...';
+                incomingCallIcon.className = callType === 'video' ? 'fa-solid fa-video' : 'fa-solid fa-phone';
+                incomingCallModal.classList.remove('hidden');
+                playSound('ring');
+            });
+
+            peer.on('error', (err) => {
+                const errType = err?.type || 'unknown';
+                console.warn('PeerJS warning:', errType, err?.message || '');
+
+                if (errType === 'peer-unavailable') {
+                    showToast('আপনার সঙ্গী বর্তমানে অফলাইনে আছেন');
+                } else if (errType === 'network' || errType === 'server-error' || errType === 'socket-error' || errType === 'socket-closed') {
+                    // Signaling server unreachable (often due to preview sandbox/firewall); chat still works
+                    showToast('কল সার্ভারের সাথে সংযোগ বিচ্ছিন্ন, তবে চ্যাট চালু আছে');
+                } else if (errType !== 'disconnected') {
+                    showToast('কল সংযোগে সমস্যা হয়েছে');
+                }
+            });
+        }
+
+        async function startCall(type = 'video') {
+            if (!partnerPeerId) {
+                showToast('আপনার সঙ্গী এখনো এই রুমে যুক্ত হননি!');
+                return;
+            }
+            if (!peer) {
+                showToast('কল সিস্টেম প্রস্তুত হচ্ছে, একটু অপেক্ষা করুন');
+                return;
+            }
+
+            try {
+                const constraints = {
+                    audio: true,
+                    video: type === 'video'
+                };
+                localStream = await navigator.mediaDevices.getUserMedia(constraints);
+                localVideo.srcObject = localStream;
+
+                const call = peer.call(partnerPeerId, localStream, {
+                    metadata: { type: type, callerName: userName }
+                });
+
+                setupActiveCallUI(type, 'কল যাচ্ছে...');
+                bindCallEvents(call, type);
+            } catch (err) {
+                console.error('Media error:', err);
+                showToast('ক্যামেরা বা মাইক্রোফোনের অনুমতি দিন');
+            }
+        }
+
+        audioCallBtn.addEventListener('click', () => startCall('audio'));
+        videoCallBtn.addEventListener('click', () => startCall('video'));
+
+        // Accept Incoming Call
+        acceptCallBtn.addEventListener('click', async () => {
+            if (!incomingCallObj) return;
+            incomingCallModal.classList.add('hidden');
+            const type = incomingCallObj.metadata?.type || 'video';
+
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    audio: true,
+                    video: type === 'video'
+                });
+                localVideo.srcObject = localStream;
+                incomingCallObj.answer(localStream);
+
+                setupActiveCallUI(type, 'সংযুক্ত');
+                bindCallEvents(incomingCallObj, type);
+                incomingCallObj = null;
+            } catch (err) {
+                console.error('Accept call error:', err);
+                showToast('ক্যামেরা/মাইক্রোফোন অ্যাক্সেস পাওয়া যায়নি');
+            }
+        });
+
+        // Reject Incoming Call
+        rejectCallBtn.addEventListener('click', () => {
+            if (incomingCallObj) {
+                incomingCallObj.close();
+                incomingCallObj = null;
+            }
+            incomingCallModal.classList.add('hidden');
+            showToast('কল কেটে দেওয়া হয়েছে');
+        });
+
+        function setupActiveCallUI(type, statusText) {
+            callOverlay.classList.remove('hidden');
+            minimizedCallPill.classList.add('hidden');
+            callPartnerName.textContent = partnerName;
+            callTopStatus.textContent = statusText;
+            isMicMuted = false;
+            isCamOff = (type !== 'video');
+            micIcon.className = 'fa-solid fa-microphone';
+            camIcon.className = isCamOff ? 'fa-solid fa-video-slash text-red-400' : 'fa-solid fa-video';
+
+            if (type === 'audio') {
+                audioCallUI.classList.remove('hidden');
+                localVideoWrap.classList.add('hidden');
+                remoteVideo.classList.add('hidden');
+            } else {
+                audioCallUI.classList.add('hidden');
+                localVideoWrap.classList.remove('hidden');
+                remoteVideo.classList.remove('hidden');
+            }
+        }
+
+        function bindCallEvents(call, type) {
+            activeCall = call;
+            call.on('stream', (remoteStream) => {
+                remoteVideo.srcObject = remoteStream;
+                callTopStatus.textContent = 'কলে আছেন';
+                startCallTimer();
+            });
+
+            call.on('close', () => {
+                endCallCleanup();
+                showToast('কল শেষ হয়েছে');
+            });
+
+            call.on('error', () => {
+                endCallCleanup();
+                showToast('কল সংযোগ বিচ্ছিন্ন হয়েছে');
+            });
+        }
+
+        function startCallTimer() {
+            clearInterval(callTimerInterval);
+            callSeconds = 0;
+            callTimer.textContent = '00:00';
+            miniCallTimer.textContent = '00:00';
+            callStatusLabel.textContent = '00:00';
+            callTimerInterval = setInterval(() => {
+                callSeconds++;
+                const str = formatDuration(callSeconds);
+                callTimer.textContent = str;
+                miniCallTimer.textContent = str;
+                callStatusLabel.textContent = str;
+            }, 1000);
+        }
+
+        function endCallCleanup() {
+            clearInterval(callTimerInterval);
+            if (activeCall) {
+                activeCall.close();
+                activeCall = null;
+            }
+            if (localStream) {
+                localStream.getTracks().forEach(t => t.stop());
+                localStream = null;
+            }
+            remoteVideo.srcObject = null;
+            localVideo.srcObject = null;
+            callOverlay.classList.add('hidden');
+            minimizedCallPill.classList.add('hidden');
+            incomingCallModal.classList.add('hidden');
+        }
+
+        endCallBtn.addEventListener('click', () => {
+            endCallCleanup();
+            showToast('কল কেটে দেওয়া হয়েছে');
+        });
+
+        // Mute Mic
+        toggleMicBtn.addEventListener('click', () => {
+            if (!localStream) return;
+            isMicMuted = !isMicMuted;
+            localStream.getAudioTracks().forEach(t => t.enabled = !isMicMuted);
+            micIcon.className = isMicMuted ? 'fa-solid fa-microphone-slash text-red-400' : 'fa-solid fa-microphone';
+            showToast(isMicMuted ? 'মাইক মিউট করা হয়েছে' : 'মাইক চালু করা হয়েছে');
+        });
+
+        // Toggle Camera
+        toggleCamBtn.addEventListener('click', () => {
+            if (!localStream) return;
+            const videoTracks = localStream.getVideoTracks();
+            if (videoTracks.length === 0) {
+                showToast('এটি একটি অডিও কল');
+                return;
+            }
+            isCamOff = !isCamOff;
+            videoTracks.forEach(t => t.enabled = !isCamOff);
+            camIcon.className = isCamOff ? 'fa-solid fa-video-slash text-red-400' : 'fa-solid fa-video';
+            showToast(isCamOff ? 'ক্যামেরা বন্ধ করা হয়েছে' : 'ক্যামেরা চালু করা হয়েছে');
+        });
+
+        // Minimize / Restore Call Overlay
+        minimizeCallBtn.addEventListener('click', () => {
+            callOverlay.classList.add('hidden');
+            minimizedCallPill.classList.remove('hidden');
+        });
+        minimizedCallPill.addEventListener('click', () => {
+            minimizedCallPill.classList.add('hidden');
+            callOverlay.classList.remove('hidden');
+        });
+    </script>
+</body>
+</html>
